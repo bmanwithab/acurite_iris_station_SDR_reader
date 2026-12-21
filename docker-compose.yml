@@ -1,0 +1,19 @@
+services:
+  acurite-weather:
+    build: .
+    image: acurite-weather:local
+    container_name: AcuRite-Weather
+    restart: unless-stopped
+    # privileged is needed so a dongle plugged in AFTER the container starts is visible
+    # inside (/dev/bus/usb is snapshotted at container start otherwise)
+    privileged: true
+    devices:
+      - /dev/bus/usb:/dev/bus/usb
+    ports:
+      - "8787:8787"
+    volumes:
+      - ./data:/data
+    environment:
+      - TZ=UTC            # set to your local zone, e.g. America/Chicago
+      - DATA_DIR=/data
+      - PORT=8787

@@ -1,0 +1,77 @@
+# Home Assistant: AcuRite Iris via the AcuRite-Weather REST API
+# Add to configuration.yaml (or a package), then: Developer Tools -> YAML -> REST entities reload
+# API base: replace YOUR-SERVER-IP with the host running the container
+
+rest:
+  - resource: http://YOUR-SERVER-IP:8787/api/current
+    scan_interval: 30
+    sensor:
+      - name: "AcuRite Temperature"
+        unique_id: acurite_temperature
+        value_template: "{{ value_json.temp_f | round(1) }}"
+        unit_of_measurement: "°F"
+        device_class: temperature
+        state_class: measurement
+        availability: "{{ value_json.has_data and not value_json.stale }}"
+
+      - name: "AcuRite Humidity"
+        unique_id: acurite_humidity
+        value_template: "{{ value_json.humidity | round(0) }}"
+        unit_of_measurement: "%"
+        device_class: humidity
+        state_class: measurement
+        availability: "{{ value_json.has_data and not value_json.stale }}"
+
+      - name: "AcuRite Wind Speed"
+        unique_id: acurite_wind_speed
+        value_template: "{{ value_json.wind_mph | round(1) }}"
+        unit_of_measurement: "mph"
+        device_class: wind_speed
+        state_class: measurement
+        availability: "{{ value_json.has_data and not value_json.stale }}"
+
+      - name: "AcuRite Wind Direction"
+        unique_id: acurite_wind_direction
+        value_template: "{{ value_json.wind_dir | round(0) }}"
+        unit_of_measurement: "°"
+        state_class: measurement
+        availability: "{{ value_json.has_data and not value_json.stale }}"
+
+      - name: "AcuRite Rain Today"
+        unique_id: acurite_rain_today
+        value_template: "{{ value_json.rain_today_in | round(2) }}"
+        unit_of_measurement: "in"
+        device_class: precipitation
+        state_class: total_increasing
+        availability: "{{ value_json.has_data }}"
+
+      - name: "AcuRite Rain Last Hour"
+        unique_id: acurite_rain_last_hour
+        value_template: "{{ value_json.rain_last_hour_in | round(2) }}"
+        unit_of_measurement: "in"
+        device_class: precipitation
+        state_class: measurement
+        availability: "{{ value_json.has_data }}"
+
+      - name: "AcuRite Last Reading"
+        unique_id: acurite_last_reading
+        value_template: "{{ value_json.observed_at }}"
+        device_class: timestamp
+        availability: "{{ value_json.has_data }}"
+
+      - name: "AcuRite Battery"
+        unique_id: acurite_battery
+        value_template: "{{ 'OK' if value_json.battery_ok == 1 else ('LOW' if value_json.battery_ok == 0 else 'unknown') }}"
+        availability: "{{ value_json.has_data }}"
+
+    binary_sensor:
+      - name: "AcuRite Sensor Stale"
+        unique_id: acurite_sensor_stale
+        value_template: "{{ value_json.stale | default(true) }}"
+        device_class: connectivity
+
+# History: Home Assistant records every REST sensor above automatically in its own
+# recorder DB, so history graphs work with no extra wiring. For a raw series straight
+# from the app (JSON list of {ts, temp_f, humidity, wind_mph, wind_dir, rain_in}):
+#   http://YOUR-SERVER-IP:8787/api/history?hours=24
+# (hours accepts 0.25-720; points are bucketed server-side to <= ~300 points).

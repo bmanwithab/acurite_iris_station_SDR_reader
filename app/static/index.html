@@ -23,7 +23,7 @@
   <div id="notice" class="card notice" hidden></div>
   <div id="alerts"></div>
 
-  <section class="hero" aria-label="Right now">
+  <section class="hero" id="now" aria-label="Right now">
     <div class="now">
       <div class="temp"><span id="temp">–</span><sup>°F</sup></div>
       <p class="cond" id="cond">&nbsp;</p>
@@ -133,11 +133,11 @@
   </section>
 
   <section class="long">
-    <div class="card"><h2>Daily highs and lows, last 30 days</h2><div id="c-daily"></div>
+    <div class="card daily"><h2>Daily highs and lows, last 30 days</h2><div id="c-daily"></div>
       <h3>Daily rain</h3><div id="c-dailyrain"></div></div>
-    <div class="card"><h2>Where the wind comes from</h2><p class="dim" id="rose-sub"></p><div id="c-rose"></div><div class="legend" id="rose-legend"></div></div>
-    <div class="card"><h2>Hour by hour, last 14 days</h2><div id="c-heat"></div></div>
-    <div class="card"><h2>Station records</h2><dl id="records"></dl></div>
+    <div class="card rose"><h2>Where the wind comes from</h2><p class="dim" id="rose-sub"></p><div id="c-rose"></div><div class="legend" id="rose-legend"></div></div>
+    <div class="card hourly"><h2>Hour by hour, last 14 days</h2><div id="c-heat"></div></div>
+    <div class="card records"><h2>Station records</h2><dl id="records"></dl></div>
   </section>
 
   <footer>
@@ -145,6 +145,10 @@
     <p><span id="battery"></span> <a href="/api/current">Current JSON</a> <a href="/api/history?hours=24">History JSON</a> <a href="/api/health">Health</a></p>
   </footer>
 </main>
+
+<nav id="jump" aria-label="Sections">
+  <a href="#now">Now</a><a href="#timeline-card">Forecast</a><a href="#radar-card">Radar</a><a href="#cams-card">Cameras</a><a href="#history">History</a>
+</nav>
 
 <div id="tip" role="status" hidden></div>
 

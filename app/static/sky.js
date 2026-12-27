@@ -30,15 +30,19 @@ export function createSky(canvas) {
   let sprites = [], backdrop = null, backdropKey = '', moving = true, last = 0;
 
   function resize() {
-    const dpr = Math.min(devicePixelRatio || 1, 1.5);
-    W = innerWidth; H = innerHeight;
+    // the canvas is sized by CSS to the largest viewport, so a phone's address bar sliding away changes nothing
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (w === W && h === H) return;
+    W = w; H = h;
+    const dpr = Math.min(devicePixelRatio || 1, 1.5, Math.sqrt(6e6 / (W * H)));   // cap the pixels on ultrawides
     canvas.width = W * dpr; canvas.height = H * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const n = W * H / 1e4;
     stars = Array.from({length: Math.min(260, n * 1.6)}, () => ({x: rnd(W), y: rnd(H * .8), r: rnd(1.4, .4), p: rnd(TAU), s: rnd(2, .5)}));
-    drops = Array.from({length: Math.min(420, 120 + n * 2.2)}, () => ({x: rnd(W * 1.4, -W * .2), y: rnd(H), z: rnd(1, .3)}));
-    flakes = Array.from({length: Math.min(420, 160 + n * 2)}, () => ({x: rnd(W), y: rnd(H), z: rnd(1, .25), p: rnd(TAU)}));
-    clouds = Array.from({length: 16}, (_, i) => ({x: rnd(W * 1.3, -W * .3), y: rnd(H * .5, -H * .06), z: rnd(1, .35), k: i % 4, at: i / 16}));
+    drops = Array.from({length: Math.min(1000, 120 + n * 2.2)}, () => ({x: rnd(W * 1.4, -W * .2), y: rnd(H), z: rnd(1, .3)}));
+    flakes = Array.from({length: Math.min(900, 160 + n * 2)}, () => ({x: rnd(W), y: rnd(H), z: rnd(1, .25), p: rnd(TAU)}));
+    const m = Math.round(16 * Math.max(1, W / 1500));
+    clouds = Array.from({length: m}, (_, i) => ({x: rnd(W * 1.3, -W * .3), y: rnd(H * .5, -H * .06), z: rnd(1, .35), k: i % 4, at: i / m}));
     backdropKey = '';
     if (!moving) draw(0);
   }
@@ -145,7 +149,7 @@ export function createSky(canvas) {
     }
     const vis = clamp(1 - gloom * 1.4);
     if (e.sun.alt > -4 && vis > .1) drawSun(e, e.sun.x, e.sun.y, vis * clamp((e.sun.alt + 4) / 5));
-    if (e.sun.alt < -4 && vis > .1) drawMoon(scene.moon, W * (W < 700 ? .76 : .56), H * .2, vis * clamp((-4 - e.sun.alt) / 5));
+    if (e.sun.alt < -4 && vis > .1) drawMoon(scene.moon, W * (W < 700 ? .76 : W < 2200 ? .56 : .2), H * (W < 2200 ? .2 : .1), vis * clamp((-4 - e.sun.alt) / 5));
 
     for (const c of clouds) {
       const w = (300 + 520 * c.z) * (W < 700 ? .7 : 1), show = clamp((e.cloud * 1.15 - c.at) * 6);

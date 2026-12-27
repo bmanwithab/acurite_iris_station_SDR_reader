@@ -13,11 +13,15 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+import local
+
 DATA_DIR = os.environ.get("DATA_DIR", "/data")
 PORT = int(os.environ.get("PORT", "8787"))
 JSONL = os.path.join(DATA_DIR, "rtl433.jsonl")
 DB_PATH = os.path.join(DATA_DIR, "weather.db")
-INDEX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html")
+STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+CTYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+          ".woff2": "font/woff2", ".svg": "image/svg+xml", ".png": "image/png", ".txt": "text/plain; charset=utf-8"}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS messages(
@@ -148,11 +152,11 @@ def local_midnight(now):
     return int(time.mktime(time.strptime(time.strftime("%Y-%m-%d", time.localtime(now)), "%Y-%m-%d")))
 
 
-def rain_since(con, start):
+def rain_since(con, start, end=1 << 40):
     total = 0.0
     prev = None
     for r in con.execute(
-            "SELECT rain_in FROM messages WHERE rain_in IS NOT NULL AND ts>=? ORDER BY ts", (start,)):
+            "SELECT rain_in FROM messages WHERE rain_in IS NOT NULL AND ts>=? AND ts<? ORDER BY ts", (start, end)):
         v = r["rain_in"]
         if prev is not None and v > prev:
             total += v - prev
@@ -217,7 +221,13 @@ def current_snapshot():
             }
         except ValueError:
             pass
-    out["rain_today_in"] = rain_since(con, local_midnight(now))
+    midnight = local_midnight(now)
+    day = con.execute(
+        "SELECT MAX(temp_f) hi, MIN(temp_f) lo, MAX(wind_mph) wind FROM messages"
+        " WHERE ts>=? AND model LIKE 'Acurite-5n1%'", (midnight,)).fetchone()
+    out["temp_high_today_f"], out["temp_low_today_f"], out["wind_max_today_mph"] = day["hi"], day["lo"], day["wind"]
+    out["rain_last_15m_in"] = rain_since(con, now - 900)
+    out["rain_today_in"] = rain_since(con, midnight)
     out["rain_last_hour_in"] = rain_since(con, now - 3600)
     out["rows"] = con.execute("SELECT COUNT(*) c FROM messages").fetchone()["c"]
     con.close()
@@ -260,11 +270,98 @@ def history(hours):
             "ts": b,
             "temp_f": round(sum(e["_t"]) / len(e["_t"]), 2) if e["_t"] else None,
             "humidity": round(sum(e["_h"]) / len(e["_h"]), 1) if e["_h"] else None,
+            "temp_min_f": min(e["_t"]) if e["_t"] else None,
+            "temp_max_f": max(e["_t"]) if e["_t"] else None,
             "wind_mph": round(max(e["_w"]), 1) if e["_w"] else None,
             "wind_dir": e["wind_dir"],
             "rain_in": round(e["rain_in"], 2),
         })
     return {"now": now, "hours": hours, "bucket_s": step, "points": points}
+
+
+IRIS = "model LIKE 'Acurite-5n1%'"
+_days = {}  # local date -> (computed_at, row): finished days barely change, so don't rescan them
+
+
+def daily(days):
+    """Per local day: high, low, mean humidity, top wind, rain. Newest last; days with no data are skipped."""
+    now = int(time.time())
+    con = db()
+    first = con.execute(f"SELECT MIN(ts) m FROM messages WHERE {IRIS}").fetchone()["m"]
+    out = []
+    start = local_midnight(now)
+    end = now + 1
+    for i in range(days):
+        if first is None or end <= first:
+            break
+        date = time.strftime("%Y-%m-%d", time.localtime(start))
+        key = (date, start)
+        hit = _days.get(key)
+        if i and hit and now - hit[0] < 3600:
+            row = hit[1]
+        else:
+            r = con.execute(
+                "SELECT MAX(temp_f) hi, MIN(temp_f) lo, AVG(humidity) hum, MAX(wind_mph) wind, COUNT(*) n"
+                f" FROM messages WHERE ts>=? AND ts<? AND {IRIS}", (start, end)).fetchone()
+            row = {"date": date, "temp_high_f": r["hi"], "temp_low_f": r["lo"],
+                   "humidity": None if r["hum"] is None else round(r["hum"]), "wind_max_mph": r["wind"],
+                   "rain_in": rain_since(con, start, end)} if r["n"] else None
+            _days[key] = (now, row)
+        if row:
+            out.append(row)
+        end = start
+        start = local_midnight(start - 7200)  # 2 h before midnight is yesterday, DST or not
+    con.close()
+    return {"now": now, "days": out[::-1]}
+
+
+def heatmap(days):
+    """Mean temperature per local hour, for the hour-by-day grid."""
+    now = int(time.time())
+    con = db()
+    rows = con.execute(
+        "SELECT ts/3600*3600 h, AVG(temp_f) t FROM messages WHERE ts>=? AND temp_f IS NOT NULL"
+        f" AND {IRIS} GROUP BY h ORDER BY h", (local_midnight(now) - (days - 1) * 86400,)).fetchall()
+    con.close()
+    cells = []
+    for r in rows:
+        lt = time.localtime(r["h"])
+        cells.append({"date": time.strftime("%Y-%m-%d", lt), "hour": lt.tm_hour, "temp_f": round(r["t"], 1)})
+    return {"now": now, "cells": cells}
+
+
+def windrose(hours):
+    """Share of readings per 16-point direction and speed class (<5, 5-10, 10-20, 20+ mph)."""
+    now = int(time.time())
+    con = db()
+    rows = con.execute(
+        "SELECT CAST(wind_dir/22.5+0.5 AS INT)%16 d,"
+        " CASE WHEN wind_mph<5 THEN 0 WHEN wind_mph<10 THEN 1 WHEN wind_mph<20 THEN 2 ELSE 3 END s, COUNT(*) n"
+        f" FROM messages WHERE ts>=? AND wind_dir IS NOT NULL AND wind_mph>=1 AND {IRIS} GROUP BY d,s",
+        (now - int(hours * 3600),)).fetchall()
+    con.close()
+    total = sum(r["n"] for r in rows)
+    bins = [[0.0] * 4 for _ in range(16)]
+    for r in rows:
+        bins[r["d"]][r["s"]] = round(100 * r["n"] / total, 2)
+    return {"now": now, "hours": hours, "readings": total, "classes": ["under 5", "5–10", "10–20", "20+"], "bins": bins}
+
+
+def _records():
+    con = db()
+    out = {"since": con.execute(f"SELECT MIN(ts) m FROM messages WHERE {IRIS}").fetchone()["m"]}
+    for name, col, order in (("hottest", "temp_f", "DESC"), ("coldest", "temp_f", "ASC"), ("windiest", "wind_mph", "DESC")):
+        r = con.execute(f"SELECT ts, {col} v FROM messages WHERE {col} IS NOT NULL AND {IRIS}"
+                        f" ORDER BY {col} {order} LIMIT 1").fetchone()
+        out[name] = {"ts": r["ts"], "value": r["v"]} if r else None
+    con.close()
+    wet = max(daily(366)["days"], key=lambda d: d["rain_in"], default=None)
+    out["wettest"] = {"date": wet["date"], "value": wet["rain_in"]} if wet and wet["rain_in"] > 0 else None
+    return out
+
+
+def records():
+    return local.cached("records", 600, _records)
 
 
 def health():
@@ -289,38 +386,90 @@ def health():
 class Handler(BaseHTTPRequestHandler):
     server_version = "acurite-weather/1"
 
-    def _send(self, code, body, ctype):
+    def _send(self, code, body, ctype, cache="no-store"):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache)
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(body)
 
     def _json(self, obj, code=200):
         self._send(code, json.dumps(obj).encode(), "application/json")
 
+    def _static(self, rel):
+        path = os.path.realpath(os.path.join(STATIC, rel))
+        ctype = CTYPES.get(os.path.splitext(path)[1])
+        if not path.startswith(os.path.realpath(STATIC) + os.sep) or not ctype or not os.path.isfile(path):
+            return self._send(404, b'{"error":"not found"}', "application/json")
+        with open(path, "rb") as f:
+            vendored = rel.startswith("vendor/")
+            self._send(200, f.read(), ctype, "public, max-age=604800" if vendored else "no-cache")
+
     def do_GET(self):
         u = urlparse(self.path)
+        q = parse_qs(u.query)
+
+        def num(key, default, lo, hi):
+            try:
+                v = float(q.get(key, [default])[0])
+            except ValueError:
+                v = default
+            return min(max(v, lo), hi) if v == v else default
+
         try:
             if u.path in ("/", "/index.html"):
-                with open(INDEX, "rb") as f:
-                    self._send(200, f.read(), "text/html; charset=utf-8")
+                self._static("index.html")
+            elif u.path.startswith("/static/"):
+                self._static(u.path[8:])
             elif u.path == "/api/current":
                 self._json(current_snapshot())
             elif u.path == "/api/history":
-                try:
-                    hours = float(parse_qs(u.query).get("hours", ["24"])[0])
-                except ValueError:
-                    hours = 24
-                hours = min(max(hours, 0.25), 720)
-                self._json(history(hours))
+                self._json(history(num("hours", 24, 0.25, 720)))
+            elif u.path == "/api/daily":
+                self._json(daily(int(num("days", 30, 1, 366))))
+            elif u.path == "/api/heatmap":
+                self._json(heatmap(int(num("days", 14, 1, 60))))
+            elif u.path == "/api/windrose":
+                self._json(windrose(num("hours", 24, 1, 8784)))
+            elif u.path == "/api/records":
+                self._json(records())
+            elif u.path == "/api/local":
+                self._json(local.local_weather())
+            elif u.path == "/api/radar":
+                self._json(local.radar())
+            elif u.path == "/api/cameras":
+                self._json(local.cameras())
+            elif u.path == "/api/config":
+                self._json(local.public_config())
             elif u.path == "/api/health":
                 self._json(health())
             else:
                 self._send(404, b'{"error":"not found"}', "application/json")
+        except (BrokenPipeError, ConnectionResetError):
+            pass
         except Exception as e:
             self._json({"error": str(e)}, 500)
+
+    def do_POST(self):
+        # JSON only, and same-origin only: another website open in the browser must not be able
+        # to change the settings of a dashboard on the home network.
+        origin = self.headers.get("Origin")
+        size = int(self.headers.get("Content-Length") or 0)
+        if urlparse(self.path).path != "/api/config":
+            return self._json({"error": "not found"}, 404)
+        if (origin and urlparse(origin).netloc != self.headers.get("Host")) or \
+                not (self.headers.get("Content-Type") or "").startswith("application/json"):
+            return self._json({"error": "forbidden"}, 403)
+        if not 0 < size <= 65536:
+            return self._json({"error": "bad request size"}, 400)
+        try:
+            self._json(local.update_config(json.loads(self.rfile.read(size))))
+        except (local.UserError, ValueError) as e:
+            self._json({"error": str(e)}, 400)
+        except Exception as e:
+            self._json({"error": f"Could not look that up right now: {e}"}, 502)
 
     def log_message(self, *args):
         pass
@@ -333,6 +482,8 @@ def main():
     con.executescript(SCHEMA)
     con.commit()
     con.close()
+    local.apply_timezone(local.load_settings().get("location"))
+    threading.Thread(target=local.resolve_env_location, daemon=True).start()
     threading.Thread(target=ingest_loop, daemon=True).start()
     print(f"listening on 0.0.0.0:{PORT} data={DATA_DIR}", flush=True)
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

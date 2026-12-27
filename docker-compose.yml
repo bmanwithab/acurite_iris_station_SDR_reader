@@ -14,6 +14,8 @@ services:
     volumes:
       - ./data:/data
     environment:
-      - TZ=UTC            # set to your local zone, e.g. America/Chicago
+      - TZ=UTC            # left at UTC, the dashboard follows the time zone of your location
+      - LOCATION=${LOCATION:-}             # ZIP, "City, ST" or "lat,lon"; can also be set on the page
+      - WINDY_API_KEY=${WINDY_API_KEY:-}   # optional: adds Windy.com webcams
       - DATA_DIR=/data
       - PORT=8787

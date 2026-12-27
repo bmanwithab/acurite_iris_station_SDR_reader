@@ -9,7 +9,7 @@
   <Privileged>true</Privileged>
   <Support/>
   <Project>https://github.com/merbanan/rtl_433</Project>
-  <Overview>AcuRite Iris 5-in-1 weather station receiver. One container: rtl_433 decodes the 433.92 MHz sensor RF from an RTL-SDR dongle, records every reading in SQLite, and serves a mobile-friendly dashboard plus a JSON API at port 8787 (current + history, for Home Assistant REST sensors). No cloud, no vendor account.</Overview>
+  <Overview>AcuRite Iris 5-in-1 weather station receiver. One container: rtl_433 decodes the 433.92 MHz sensor RF from an RTL-SDR dongle, records every reading in SQLite, and serves a mobile-friendly dashboard plus a JSON API at port 8787 (current + history, for Home Assistant REST sensors). Adds NWS forecast, Doppler radar and public cameras for your location. No vendor account.</Overview>
   <Category>HomeAutomation: Tools: Network:Other</Category>
   <Icon>https://raw.githubusercontent.com/merbanan/rtl_433/master/docs/screenshot.png</Icon>
   <WebUI>http://[IP]:[PORT:8787]/</WebUI>
@@ -20,5 +20,7 @@
   <DateInstalled>0</DateInstalled>
   <Config Name="Web UI / API" Target="8787" Default="8787" Mode="tcp" Description="Dashboard and JSON API port" Type="Port" Display="always" Required="true" Mask="false">8787</Config>
   <Config Name="Data" Target="/data" Default="/mnt/user/appdata/acurite-weather/data" Mode="rw" Description="SQLite database and rtl_433 JSON log" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/acurite-weather/data</Config>
+  <Config Name="Location" Target="LOCATION" Default="" Mode="" Description="ZIP, City ST or lat,lon for forecast, radar and cameras. Can also be set on the page." Type="Variable" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="Windy API key" Target="WINDY_API_KEY" Default="" Mode="" Description="Optional: adds Windy.com webcams" Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
   <Config Name="Timezone" Target="TZ" Default="UTC" Mode="" Description="Container timezone" Type="Variable" Display="advanced" Required="false" Mask="false">UTC</Config>
 </Container>

@@ -5,7 +5,9 @@ your **AcuRite Iris 5-in-1** weather station with [rtl_433](https://github.com/m
 records every reading in **SQLite**, and serves a mobile-friendly dashboard plus a
 JSON API you can point Home Assistant at.
 
-No cloud, no vendor account, no InfluxDB/Grafana stack — one image, one volume, one port.
+No vendor account, no InfluxDB/Grafana stack — one image, one volume, one port. Give it your
+location and the page adds the National Weather Service forecast, local Doppler radar and nearby
+public cameras, over an animated sky that follows the real weather.
 
 ```
 .
@@ -14,9 +16,11 @@ No cloud, no vendor account, no InfluxDB/Grafana stack — one image, one volume
 ├── app/
 │   ├── entrypoint.sh          # rtl_433 retry loop + web server
 │   ├── server.py              # tails rtl433.jsonl -> SQLite; UI + API (stdlib only)
-│   └── index.html             # dashboard (single file, no CDN, no external assets)
+│   ├── local.py               # location, NWS, radar scans, cameras (cached, stdlib only)
+│   └── static/                # dashboard: plain JS modules, no build step; fonts + Leaflet vendored
 ├── homeassistant/acurite_weather.yaml   # REST sensors for Home Assistant
 ├── unraid/my-AcuRite-Weather.xml        # Unraid Docker template (optional)
+├── tools/demo_data.py         # made-up readings, to try the dashboard without a dongle
 └── tools/diag_iq.sh           # IQ-capture / pulse-analyzer helper for RF debugging
 ```
 
@@ -63,17 +67,59 @@ then import `unraid/my-AcuRite-Weather.xml` into the Docker tab (or copy it to
 
 ## What the dashboard shows
 
-- Tiles: temperature, humidity, wind speed + direction arrow/cardinal, rain today + last hour,
-  battery, lightning (if a 6045M is heard).
-- Charts for 1H / 6H / 24H / 7D: temperature, humidity, wind (per-bucket max), rain (per-bucket sum).
-- Live/stale pill: green within 180 s, amber when stale. Auto-refresh 10 s. Works offline.
+- **Living sky** — sun, moon phase, stars, clouds, rain, snow, fog and lightning, from the sun's
+  real position, the nearest reporting NWS station and your own rain gauge and wind. Settings can
+  preview any sky or turn animation off; it also honours the system's reduced-motion setting.
+- **Instruments** — a wind vane with cups that spin with your wind speed, a filling rain gauge,
+  humidity and dew point, pressure (from the nearest NWS station), lightning if a 6045M is heard.
+- **Yesterday to tomorrow** — your measured temperature running into the NWS hourly forecast.
+- **7-day forecast and active NWS alerts.**
+- **Radar** — animated NEXRAD reflectivity and storm velocity from your nearest radar, plus the
+  national mosaic.
+- **Cameras** — the closest public cameras within 120 miles, and any still-image address you add.
+- **History** — 6 h / 24 h / 7 d / 30 d with a crosshair shared by all charts, a table view, wind
+  rose, daily highs/lows and rain, an hour-by-day temperature grid and all-time records.
+
+The station half works with no internet; the public panels say what is unavailable and come back
+by themselves.
+
+### Set your location
+
+Click **Set location** on the page, or start with `LOCATION=80202` (ZIP, `City, ST` or `lat,lon`).
+It is stored in `data/settings.json`. If `TZ` is left at `UTC`, daily totals and highs switch to the
+location's time zone, so "rain today" resets at your midnight. Forecast, radar and most cameras cover the
+US only.
+
+| Data | Source | Key |
+|---|---|---|
+| Forecast, conditions, alerts | [NWS API](https://www.weather.gov/documentation/services-web-api) | none |
+| Radar | NEXRAD via [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/) | none |
+| River and stream cameras, nationwide | [USGS NIMS](https://api.waterdata.usgs.gov/docs/nims) | none |
+| Coastal and Great Lakes cameras | [NOAA BuoyCAMs](https://www.ndbc.noaa.gov/buoycams.shtml) | none |
+| California highways / Iowa webcams | Caltrans / Iowa Environmental Mesonet | none |
+| Many more webcams | [Windy](https://api.windy.com/keys) | `WINDY_API_KEY` |
+| Place lookup, map | zippopotam.us, Open-Meteo, OpenStreetMap | none |
+
+The page has no login: anyone who can reach the port can see and change its settings, including
+the addresses of cameras you add. Keep it on your home network.
+
+### Try it without a dongle
+
+```bash
+python3 tools/demo_data.py /tmp/demo
+DATA_DIR=/tmp/demo LOCATION=80202 python3 app/server.py
+```
 
 ## JSON API
 
 | Endpoint | Returns |
 |---|---|
-| `GET /api/current` | latest reading: `temp_f, humidity, wind_mph, wind_dir, rain_in` (cumulative counter), `rain_today_in, rain_last_hour_in, battery_ok, age_s, stale, model, lightning{...}` |
-| `GET /api/history?hours=24` | `{hours, bucket_s, points:[{ts, temp_f, humidity, wind_mph, wind_dir, rain_in}]}` bucketed to ≤ ~300 points; hours 0.25–720 |
+| `GET /api/current` | latest reading: `temp_f, humidity, wind_mph, wind_dir, rain_in` (cumulative counter), `temp_high_today_f, temp_low_today_f, wind_max_today_mph, rain_today_in, rain_last_15m_in, rain_last_hour_in, battery_ok, age_s, stale, model, lightning{...}` |
+| `GET /api/history?hours=24` | `{hours, bucket_s, points:[{ts, temp_f, temp_min_f, temp_max_f, humidity, wind_mph, wind_dir, rain_in}]}` bucketed to ≤ ~300 points; hours 0.25–720 |
+| `GET /api/daily?days=30` | per local day: high, low, mean humidity, top wind, rain; up to 366 days |
+| `GET /api/heatmap?days=14` / `GET /api/windrose?hours=24` / `GET /api/records` | data behind those charts |
+| `GET /api/local` / `GET /api/radar` / `GET /api/cameras` | cached public data for the location |
+| `GET /api/config`, `POST /api/config` | location and custom cameras (JSON, same origin only) |
 | `GET /api/health` | `{ok, last_message_age_s, rows, jsonl_bytes}` |
 
 Home Assistant: paste `homeassistant/acurite_weather.yaml` into `configuration.yaml` (or a

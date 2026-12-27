@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1424">
+<title>Backyard Weather</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+
+<header class="bar">
+  <h1 id="place">Backyard Weather</h1>
+  <span class="live" id="live"><i></i><span id="live-text">connecting</span></span>
+  <time id="clock"></time>
+  <button id="open-settings" type="button">Settings</button>
+</header>
+
+<main>
+  <div id="notice" class="card notice" hidden></div>
+  <div id="alerts"></div>
+
+  <section class="hero" aria-label="Right now">
+    <div class="now">
+      <div class="temp"><span id="temp">–</span><sup>°F</sup></div>
+      <p class="cond" id="cond">&nbsp;</p>
+      <p class="feels" id="feels">&nbsp;</p>
+      <p class="hilo" id="hilo">&nbsp;</p>
+    </div>
+    <div class="sunpath">
+      <svg id="sunarc" viewBox="0 0 360 150" role="img" aria-label="Sun position today"></svg>
+      <p id="suntimes"></p>
+    </div>
+  </section>
+
+  <section class="instruments" aria-label="Station instruments">
+    <article class="card wind">
+      <h2>Wind</h2>
+      <div class="wind-in">
+        <svg id="compass" viewBox="0 0 220 220" role="img" aria-label="Wind direction"></svg>
+        <div>
+          <p class="big"><span id="wind">–</span><small>mph</small></p>
+          <p id="wind-from">&nbsp;</p>
+          <p class="dim" id="wind-max">&nbsp;</p>
+        </div>
+      </div>
+    </article>
+    <article class="card rain">
+      <h2>Rain</h2>
+      <div class="rain-in">
+        <svg id="gauge" viewBox="0 0 90 190" role="img" aria-label="Rain gauge"></svg>
+        <div>
+          <p class="big"><span id="rain">–</span><small>in</small></p>
+          <p>today</p>
+          <p class="dim" id="rain-hour">&nbsp;</p>
+        </div>
+      </div>
+    </article>
+    <article class="card">
+      <h2>Humidity</h2>
+      <svg id="hygro" class="dial" viewBox="0 0 200 120" role="img" aria-label="Humidity dial"></svg>
+      <p class="big mid"><span id="hum">–</span><small>%</small></p>
+      <p class="center" id="dew">&nbsp;</p>
+    </article>
+    <article class="card" id="baro-card" hidden>
+      <h2>Pressure</h2>
+      <svg id="baro" class="dial" viewBox="0 0 200 120" role="img" aria-label="Barometer dial"></svg>
+      <p class="big mid stack"><span id="press">–</span><small>inHg</small></p>
+      <p class="center" id="press-trend">&nbsp;</p>
+      <p class="center dim" id="press-src"></p>
+    </article>
+    <article class="card" id="ltn-card" hidden>
+      <h2>Lightning</h2>
+      <svg id="bolt" class="bolt" viewBox="0 0 60 80" aria-hidden="true"><path d="M36 3 10 45h17l-6 32 29-45H32z"/></svg>
+      <p class="big mid"><span id="ltn">–</span><small id="ltn-unit"></small></p>
+      <p class="center dim" id="ltn-foot"></p>
+    </article>
+  </section>
+
+  <section class="card" id="timeline-card">
+    <div class="head"><h2 id="timeline-title">Last 24 hours</h2><div class="legend" id="timeline-legend"></div></div>
+    <div id="c-timeline"></div>
+    <div id="pop-wrap" hidden><h3>Chance of precipitation</h3><div id="c-pop"></div></div>
+  </section>
+
+  <section class="card" id="forecast-card" hidden>
+    <h2>7-day forecast</h2>
+    <div id="forecast"></div>
+  </section>
+
+  <section class="skywatch" id="skywatch" hidden>
+    <div class="card" id="radar-card">
+      <div class="head"><h2 id="radar-title">Doppler radar</h2>
+        <div class="seg" id="radar-mode" role="group" aria-label="Radar layer">
+          <button type="button" data-m="reflectivity" aria-pressed="true">Local rain</button>
+          <button type="button" data-m="velocity" aria-pressed="false">Velocity</button>
+          <button type="button" data-m="mosaic" aria-pressed="false">National</button>
+        </div></div>
+      <div id="map"></div>
+      <div class="player">
+        <button type="button" id="play">Pause</button>
+        <input type="range" id="scrub" min="0" max="0" value="0" aria-label="Radar frame">
+        <output id="frame-time"></output>
+      </div>
+      <div class="key" id="radar-key"></div>
+    </div>
+    <div class="card" id="cams-card">
+      <div class="head"><h2>Cameras nearby</h2><span class="dim" id="cams-count"></span></div>
+      <div id="cams"><p class="dim">Looking for public cameras…</p></div>
+      <p class="dim small">More views: <a href="https://weathercams.faa.gov/" target="_blank" rel="noopener">FAA WeatherCams</a></p>
+    </div>
+  </section>
+
+  <section class="card" id="history">
+    <div class="head"><h2>Station history</h2>
+      <div class="seg" id="range" role="group" aria-label="Time range">
+        <button type="button" data-h="6" aria-pressed="false">6 hours</button>
+        <button type="button" data-h="24" aria-pressed="true">24 hours</button>
+        <button type="button" data-h="168" aria-pressed="false">7 days</button>
+        <button type="button" data-h="720" aria-pressed="false">30 days</button>
+      </div>
+      <button type="button" id="as-table" aria-pressed="false">Table</button></div>
+    <div id="charts" class="charts">
+      <div><h3>Temperature <span id="t-temp"></span></h3><div id="c-temp"></div></div>
+      <div><h3>Humidity <span id="t-hum"></span></h3><div id="c-hum"></div></div>
+      <div><h3>Strongest wind <span id="t-wind"></span></h3><div id="c-wind"></div></div>
+      <div><h3>Rainfall <span id="t-rain"></span></h3><div id="c-rain"></div></div>
+    </div>
+    <div id="table" class="scroll" hidden></div>
+  </section>
+
+  <section class="long">
+    <div class="card"><h2>Daily highs and lows, last 30 days</h2><div id="c-daily"></div>
+      <h3>Daily rain</h3><div id="c-dailyrain"></div></div>
+    <div class="card"><h2>Where the wind comes from</h2><p class="dim" id="rose-sub"></p><div id="c-rose"></div><div class="legend" id="rose-legend"></div></div>
+    <div class="card"><h2>Hour by hour, last 14 days</h2><div id="c-heat"></div></div>
+    <div class="card"><h2>Station records</h2><dl id="records"></dl></div>
+  </section>
+
+  <footer>
+    <p id="sources">Station readings come from your own AcuRite sensor.</p>
+    <p><span id="battery"></span> <a href="/api/current">Current JSON</a> <a href="/api/history?hours=24">History JSON</a> <a href="/api/health">Health</a></p>
+  </footer>
+</main>
+
+<div id="tip" role="status" hidden></div>
+
+<dialog id="settings" aria-labelledby="set-h">
+  <form method="dialog" id="settings-form">
+    <h2 id="set-h">Settings</h2>
+    <label for="loc">Station location</label>
+    <div class="row"><input id="loc" autocomplete="postal-code" placeholder="ZIP, City ST or lat, lon"><button type="button" id="geo" hidden>Use my position</button></div>
+    <p class="dim small">Used for the forecast, radar and cameras. It goes to a place-name lookup, the National Weather Service and, if you set a key, Windy. Radar and map pictures load straight into your browser from Iowa State and OpenStreetMap.</p>
+    <label for="mycams">Your own cameras</label>
+    <textarea id="mycams" rows="3" placeholder="Driveway | http://192.168.1.20/snapshot.jpg"></textarea>
+    <p class="dim small">One per line: name | still-image address. Anyone who can open this page can see these addresses.</p>
+    <label for="scene">Sky</label>
+    <select id="scene">
+      <option value="">Follow the weather</option><option value="clear">Clear</option><option value="partly">Partly cloudy</option>
+      <option value="cloudy">Overcast</option><option value="rain">Rain</option><option value="storm">Thunderstorm</option>
+      <option value="snow">Snow</option><option value="fog">Fog</option>
+    </select>
+    <label class="check"><input type="checkbox" id="motion"> Animate the page on this device</label>
+    <p id="set-err" class="err" role="alert"></p>
+    <div class="row end"><button value="cancel" type="submit" formnovalidate>Cancel</button><button type="button" id="save" class="primary">Save</button></div>
+  </form>
+</dialog>
+<dialog id="viewer" aria-labelledby="view-name"><img id="view-img" alt=""><div class="row"><div><h2 id="view-name"></h2><p class="dim" id="view-sub"></p></div>
+  <a id="view-link" target="_blank" rel="noopener">Open source</a><form method="dialog"><button>Close</button></form></div></dialog>
+
+<script src="/static/vendor/leaflet/leaflet.js"></script>
+<script type="module" src="/static/app.js"></script>
+</body>
+</html>

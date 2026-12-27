@@ -16,7 +16,7 @@
 [hidden]{display:none!important}
 html{background:#0b1424}
 body{margin:0;color:var(--ink);font:400 16px/1.45 Barlow,system-ui,sans-serif;min-height:100vh}
-#sky{position:fixed;inset:0;width:100%;height:100%;z-index:-1}
+#sky{position:fixed;top:0;left:0;width:100%;height:100vh;height:100lvh;z-index:-1}
 h1,h2,h3,p,dl,dd{margin:0}
 h2{font-size:17px;font-weight:600}
 h3{font-size:15px;font-weight:500;color:var(--ink2);display:flex;justify-content:space-between;margin-top:4px}
@@ -29,7 +29,9 @@ button:hover{background:#273858}
 button.primary{background:#f1f5fb;color:#101a2b;border-color:#f1f5fb;font-weight:600}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 
-.bar,main{max-width:1320px;margin:0 auto;padding:0 max(18px,env(safe-area-inset-left))}
+.bar,main{max-width:1320px;margin:0 auto;padding:0 max(18px,env(safe-area-inset-right)) 0 max(18px,env(safe-area-inset-left))}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%} main>*,.skywatch>*{scroll-margin-top:12px}
+#jump{display:none}
 .bar{display:flex;align-items:center;gap:8px 18px;padding-top:16px;flex-wrap:wrap}
 .bar h1{font-size:21px;font-weight:600}
 .bar h1,.bar time,.live,.hero{text-shadow:0 1px 3px rgba(5,14,30,.65),0 0 18px rgba(5,14,30,.35)}
@@ -160,12 +162,68 @@ input:not([type]),textarea,select{width:100%;background:#0b1424;border:1px solid
   .charts{grid-template-columns:1fr}
 }
 @media(max-width:640px){
-  body{font-size:15px} .card{padding:14px}
-  .hero{flex-direction:column;align-items:stretch;min-height:0;padding-top:36px} .sunpath{flex:none}
-  .instruments{gap:12px!important} .instruments .wind,.instruments .rain{grid-column:1/-1!important}
-  .big{font-size:44px} .instruments .card:nth-child(n+3) .big{font-size:36px;margin-top:-22px} .instruments .big.stack{margin-top:-46px!important} #gauge{height:170px}
-  .day{grid-template-columns:74px 40px 44px 1fr;gap:8px} .day .txt{display:none}
-  #map{height:340px} .bar time{margin-left:0;order:3} .bar button{margin-left:auto}
-  .seg{width:100%} .seg button{flex:1;padding:6px 4px}
+  .bar,main{padding-left:12px;padding-right:12px}
+  main{gap:12px;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+  .card{padding:14px} .small,.legend,.key,footer{font-size:14px}
+  .bar time{display:none} .bar button{margin-left:auto;min-height:44px}
+  .hero{flex-direction:column;align-items:stretch;gap:0;min-height:0;padding:22px 4px 10px}
+  .temp{font-size:clamp(120px,42vw,176px)} .cond{margin-top:12px}
+  /* the sun's arc sits beside the temperature, clear of the text under it */
+  .hero{position:relative} .sunpath{flex:none;text-align:left} .sunpath svg{position:absolute;top:44px;right:4px;width:47%}
+  .dial text{display:none}
+  /* two gauges per row, each stacked: picture on top, reading below */
+  .instruments,.instruments.one,.instruments.three{grid-template-columns:1fr 1fr;gap:12px}
+  .instruments .card,.instruments.three .card:nth-child(n+3){grid-column:auto}
+  .instruments.one .card:nth-child(3),.instruments.three #ltn-card{grid-column:1/-1}
+  .wind-in,.rain-in{flex-direction:column;gap:8px;text-align:center;justify-content:space-between}
+  #compass{width:min(150px,100%)} #gauge{height:140px;margin:6px 0 4px}
+  .big{font-size:40px} .big small{font-size:15px} .instruments .big.mid{font-size:34px;margin-top:-26px} .instruments .big.stack{margin-top:-46px}
+  .bolt{height:64px;margin:4px auto 34px}
+  .head{gap:10px} .seg{width:100%;order:3} .seg button{flex:1;padding:6px 2px;min-height:44px} button{min-height:44px}
+  .day{grid-template-columns:62px 38px 40px 1fr;gap:8px} .day .txt{display:none} .day .wx{width:36px;height:36px}
+  #map{height:min(62vh,400px)} .leaflet-touch .leaflet-bar a{width:44px;height:44px;line-height:44px}
+  /* cameras swipe sideways, so the list never traps the page scroll */
+  #cams{display:flex;overflow-x:auto;overflow-y:hidden;max-height:none;scroll-snap-type:x mandatory;margin:0 -14px 10px;padding:3px 14px;scroll-padding:14px;scrollbar-width:none}
+  #cams::-webkit-scrollbar{display:none}
+  .cam{flex:0 0 78%;scroll-snap-align:start} .cam.wide{flex-basis:100%} .cam.wide img{aspect-ratio:16/10}
+  th,td{padding:8px 7px;font-size:13px;white-space:normal} td:first-child{min-width:84px}
+  #records dd{font-size:32px} footer a{display:inline-block;padding:10px 0;margin:0 14px 0 0}
+  dialog{padding:16px;max-height:calc(100dvh - 24px)} .row{flex-wrap:wrap}
+  #jump{display:flex;position:fixed;inset:auto 0 0;z-index:1000;background:#0b1424;border-top:1px solid var(--line);padding:4px max(6px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left))}
+  #jump a{flex:1;display:grid;place-items:center;min-height:48px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:500;color:var(--ink2)}
+  #jump a[aria-current]{background:var(--raise);color:var(--ink);font-weight:600}
 }
-.still *,.still{animation:none!important;transition:none!important} .still .chart .draw{stroke-dashoffset:0}
+/* a phone on its side: short and wide */
+@media(max-height:480px) and (min-width:641px){
+  .hero{min-height:0} .temp{font-size:120px} .cond{margin-top:10px} #map{height:76vh;min-height:240px}
+}
+@media(pointer:coarse){input:not([type]),textarea,select{font-size:16px}}   /* below 16px, iOS zooms the page on focus */
+
+@media(min-width:1700px){.bar,main{max-width:1760px}}
+
+/* ultrawide: one 24-column board instead of a page. Source order is reading order. */
+@media(min-width:2200px){
+  body{font-size:17px}
+  .bar,main{max-width:4600px;padding-left:28px;padding-right:28px}
+  main{grid-template-columns:repeat(24,minmax(0,1fr))}
+  main>*{grid-column:1/-1}
+  .skywatch,.long{display:contents}
+  .hero{grid-column:span 9;min-height:300px;padding:0 24px 8px 4px;align-items:center} .temp{font-size:clamp(190px,8.4vw,270px)}
+  .sunpath{flex-basis:420px}
+  .instruments{grid-column:span 15}
+  .instruments .card{justify-content:center} .instruments h2{margin-bottom:auto} .instruments .card>:last-child{margin-bottom:auto}
+  #timeline-card{grid-column:span 8} #forecast-card{grid-column:span 5} #radar-card{grid-column:span 7} #cams-card{grid-column:span 4}
+  main.solo #timeline-card{grid-column:1/-1} main.solo #cams-card{grid-column:1/-1}
+  #forecast-card,#radar-card{display:flex;flex-direction:column}
+  #forecast{flex:1;display:grid;grid-auto-rows:1fr} .day{grid-template-columns:104px 44px 46px 1fr;gap:12px} .day .txt{display:none}
+  #map{flex:1;min-height:480px;height:auto} #cams{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
+  #history{grid-column:span 10;grid-row:span 2} .daily{grid-column:span 8} .rose{grid-column:span 6} .hourly{grid-column:span 8} .records{grid-column:span 6}
+  .records{display:flex;flex-direction:column} #records{flex:1;align-content:space-evenly}
+}
+@media(min-width:3200px){
+  #history{grid-column:span 9;grid-row:auto} .daily{grid-column:span 5} .rose{grid-column:span 3} .hourly{grid-column:span 5} .records{grid-column:span 2}
+  #records{grid-template-columns:1fr} #c-rose svg{max-width:430px}
+  .rose,.hourly{display:flex;flex-direction:column} #c-rose,#c-heat{margin-block:auto}
+  .day{grid-template-columns:112px 44px 50px minmax(180px,1.2fr) 1fr} .day .txt{display:block}
+}
+.still{scroll-behavior:auto} .still *,.still{animation:none!important;transition:none!important} .still .chart .draw{stroke-dashoffset:0}

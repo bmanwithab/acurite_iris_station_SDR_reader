@@ -28,6 +28,9 @@ function roll(id, to, digits) {
   (function step(t) { const k = Math.min(1, Math.max(0, (t - t0) / 900)); if (shown[id] !== to) return; text(id, (from + (to - from) * (1 - (1 - k) ** 3)).toFixed(digits)); if (k < 1) requestAnimationFrame(step); })(t0);
 }
 
+// chart heights per layout: phones stay compact, the ultrawide board fills its rows
+const size = (phone, normal, wide, ultra = wide) => innerWidth <= 640 ? phone : innerWidth >= 3200 ? ultra : innerWidth >= 2200 ? wide : normal;
+
 // ---------------------------------------------------------------- instruments
 
 const polar = (cx, cy, r, a) => { const q = (a - 90) * Math.PI / 180; return [cx + r * Math.cos(q), cy + r * Math.sin(q)]; };
@@ -182,11 +185,11 @@ function paintTimeline(animateIt) {
   const t0 = t - 86400, t1 = ahead ? next.at(-1).ts : t, shade = nights(t0, t1), group = new Set();
   text('timeline-title', ahead ? 'Yesterday to tomorrow' : 'Last 24 hours');
   $('timeline-legend').replaceChildren(...(ahead ? [h('span', {}, swatch('var(--temp)'), 'Measured in your yard'), h('span', {}, swatch('var(--temp)', true), 'NWS forecast')] : []));
-  timeChart($('c-timeline'), {t0, t1, height: 260, nights: shade, group, now: ahead ? t : null, gap: 3600, minSpan: 8, animate: animateIt, label: 'Temperature over the last day and the forecast ahead',
+  timeChart($('c-timeline'), {t0, t1, height: size(210, 260, 410), nights: shade, group, now: ahead ? t : null, gap: 3600, minSpan: 8, animate: animateIt, label: 'Temperature over the last day and the forecast ahead',
     fmt: v => `${v.toFixed(1)}°F`, tick: v => `${v}°`,
     series: [{name: 'measured', color: 'var(--temp)', area: true, dot: true, pts: S.day.map(p => [p.ts, p.temp_f])}, {name: 'forecast', color: 'var(--temp)', dash: true, pts: next.map(p => [p.ts, p.temp_f])}]});
   $('pop-wrap').hidden = !ahead;
-  if (ahead) timeChart($('c-pop'), {t0, t1, height: 104, nights: shade, group, now: t, zero: true, max: 100, label: 'Hourly chance of precipitation', fmt: v => `${v}%`, tick: v => `${v}%`, bars: {name: 'chance', color: 'var(--rain)', width: 3600, pts: next.map(p => [p.ts, p.pop])}});
+  if (ahead) timeChart($('c-pop'), {t0, t1, height: size(92, 104, 140), nights: shade, group, now: t, zero: true, max: 100, label: 'Hourly chance of precipitation', fmt: v => `${v}%`, tick: v => `${v}%`, bars: {name: 'chance', color: 'var(--rain)', width: 3600, pts: next.map(p => [p.ts, p.pop])}});
 }
 function paintForecast() {
   const by = new Map(); for (const p of S.local?.daily || []) { const d = by.get(p.date) || {}; d[p.day ? 'day' : 'night'] ??= p; by.set(p.date, d); }
@@ -230,6 +233,7 @@ function initMap() {
   R.map = L.map('map', {scrollWheelZoom: false, dragging: !L.Browser.mobile, minZoom: 4, maxZoom: 12}).setView([lat, lon], 8);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {className: 'base', attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, NEXRAD via <a href="https://mesonet.agron.iastate.edu/">Iowa State IEM</a>'}).addTo(R.map);
   R.cams = L.layerGroup().addTo(R.map);
+  new ResizeObserver(() => R.map.invalidateSize()).observe($('map'));
   R.home = L.marker([lat, lon], {icon: L.divIcon({className: 'home', iconSize: [14, 14]}), keyboard: false}).bindTooltip('Your station').addTo(R.map);
 }
 function buildFrames() {
@@ -287,7 +291,9 @@ async function loadCams() {
     if (R.map) { R.cams.clearLayers(); for (const c of camList) if (c.lat != null) L.circleMarker([c.lat, c.lon], {radius: 6, color: '#101a2b', weight: 2, fillColor: '#f1f5fb', fillOpacity: .9}).bindTooltip(h('span', {textContent: c.name})).on('click', () => viewCam(c)).addTo(R.cams); }
   } catch (e) { $('cams').replaceChildren(h('p', {className: 'dim', textContent: `Cameras are unavailable: ${e.message}`})); }
 }
-new IntersectionObserver((es, io) => { if (es.some(e => e.isIntersecting)) { R.seen = true; io.disconnect(); loadRadar().then(loadCams); } }, {rootMargin: '400px'}).observe($('skywatch'));
+// watch the cards, not their wrapper: on the ultrawide board the wrapper has no box and would never "appear"
+const lazy = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { R.seen = true; lazy.disconnect(); loadRadar().then(loadCams); } }, {rootMargin: '400px'});
+lazy.observe($('radar-card')); lazy.observe($('cams-card'));
 
 // ---------------------------------------------------------------- history
 
@@ -295,7 +301,7 @@ let H = null;
 function paintHistory(animateIt) {
   if (!H) return;
   const p = H.points, t1 = H.now, t0 = t1 - H.hours * 3600, group = new Set(), shade = H.hours <= 168 ? nights(t0, t1) : [], col = k => p.map(q => [q.ts, q[k]]);
-  const base = {t0, t1, group, nights: shade, gap: Math.max(1800, H.bucket_s * 3), animate: animateIt};
+  const base = {t0, t1, height: size(160, 190, 345, 225), group, nights: shade, gap: Math.max(1800, H.bucket_s * 3), animate: animateIt};
   const vals = k => p.map(q => q[k]).filter(v => v != null), sum = (k, f) => { const v = vals(k); return v.length ? f(v) : ''; };
   timeChart($('c-temp'), {...base, label: 'Temperature', minSpan: 6, fmt: v => `${v.toFixed(1)}°F`, tick: v => `${v}°`, band: {name: 'range', color: 'var(--temp)', pts: p.map(q => [q.ts, q.temp_min_f, q.temp_max_f])}, series: [{name: 'average', color: 'var(--temp)', pts: col('temp_f')}]});
   timeChart($('c-hum'), {...base, label: 'Humidity', minSpan: 10, fmt: v => `${Math.round(v)}%`, tick: v => `${v}%`, series: [{name: 'humidity', color: 'var(--hum)', area: true, pts: col('humidity')}]});
@@ -324,9 +330,9 @@ function paintRose() {
   $('rose-legend').replaceChildren(...rose.classes.map((c, i) => { const s = el(null, 'svg', {width: 12, height: 12}); el(s, 'rect', {width: 12, height: 12, rx: 3, fill: ROSE[i]}); return h('span', {}, s, `${c} mph`); }));
 }
 function paintLong() {
-  dayBars($('c-daily'), days, {slots: 30, height: 230, hi: 'temp_high_f', lo: 'temp_low_f', color: 'var(--temp)', tick: v => `${Math.round(v)}°`, label: 'Daily high and low temperature', rows: d => [[`${d.temp_high_f}°F`, 'high'], [`${d.temp_low_f}°F`, 'low']]});
-  dayBars($('c-dailyrain'), days, {slots: 30, height: 110, hi: 'rain_in', minMax: .1, color: 'var(--rain)', tick: v => +v.toFixed(2), label: 'Daily rain in inches', rows: d => [[`${d.rain_in.toFixed(2)} in`, 'rain']]});
-  heatGrid($('c-heat'), cells);
+  dayBars($('c-daily'), days, {slots: 30, height: size(200, 230, 210, 350), hi: 'temp_high_f', lo: 'temp_low_f', color: 'var(--temp)', tick: v => `${Math.round(v)}°`, label: 'Daily high and low temperature', rows: d => [[`${d.temp_high_f}°F`, 'high'], [`${d.temp_low_f}°F`, 'low']]});
+  dayBars($('c-dailyrain'), days, {slots: 30, height: size(100, 110, 100, 135), hi: 'rain_in', minMax: .1, color: 'var(--rain)', tick: v => +v.toFixed(2), label: 'Daily rain in inches', rows: d => [[`${d.rain_in.toFixed(2)} in`, 'rain']]});
+  heatGrid($('c-heat'), cells, size(22, 22, 22, 29));
 }
 async function loadLong() {
   try {
@@ -378,9 +384,14 @@ async function loadLocal() {
 function applyConfig() {
   const l = S.config.location; text('place', l?.name || 'Backyard Weather'); document.title = l ? `${l.name} weather` : 'Backyard Weather';
   $('skywatch').hidden = !l && !S.config.custom_cameras.length; $('radar-card').hidden = !l;
+  document.querySelector('main').classList.toggle('solo', !l);
+  for (const a of $('jump').children) a.hidden = !document.querySelector(a.hash).offsetParent;
   if (l && R.map) initMap();
   paintNotice(); paintSun(); paintSky(); loadLocal(); loadRadar().then(loadCams);
 }
+// bottom bar on phones: mark the section under the top third of the screen
+const spy = new IntersectionObserver(es => es.filter(e => e.isIntersecting).forEach(e => { for (const a of $('jump').children) a.toggleAttribute('aria-current', a.hash === `#${e.target.id}`); }), {rootMargin: '-30% 0px -69% 0px'});
+for (const a of $('jump').children) spy.observe(document.querySelector(a.hash));
 const every = (s, f) => setInterval(() => { if (!document.hidden) f(); }, s * 1000);
 const tickClock = () => text('clock', new Date().toLocaleString([], {weekday: 'long', hour: 'numeric', minute: '2-digit'}));
 tickClock(); setMotion(motion); paintSun(); paintSky();

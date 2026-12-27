@@ -139,12 +139,12 @@ export function dayBars(host, days, o) {
 
 const HEAT = [[42, 26, 32], [104, 46, 26], [182, 78, 28], [240, 134, 70], [255, 218, 186]];
 const heat = t => { const p = Math.min(.9999, Math.max(0, t)) * 4, i = Math.floor(p); return `rgb(${HEAT[i].map((v, k) => Math.round(v + (HEAT[i + 1][k] - v) * (p - i)))})`; };
-export function heatGrid(host, cells) {
+export function heatGrid(host, cells, ch) {
   host.replaceChildren();
   if (!cells.length) { host.append(h('p', {className: 'empty', textContent: 'Fills in as hours go by.'})); return; }
   const dates = [...new Set(cells.map(c => c.date))].slice(-14).reverse(), v = cells.map(c => c.temp_f), lo = Math.min(...v), hi = Math.max(...v);
-  const W = Math.max(280, host.clientWidth), L = 58, cw = (W - L) / 24, ch = 22, svg = el(host, 'svg', {viewBox: `0 0 ${W} ${dates.length * ch + 58}`, role: 'img', 'aria-label': `Hourly temperature for the last ${dates.length} days, ${lo} to ${hi} degrees`});
-  dates.forEach((d, i) => el(svg, 'text', {x: 0, y: i * ch + 15}, dayDate(d).toLocaleDateString([], {weekday: 'short', day: 'numeric'})));
+  const W = Math.max(280, host.clientWidth), L = 58, cw = (W - L) / 24, svg = el(host, 'svg', {viewBox: `0 0 ${W} ${dates.length * ch + 58}`, role: 'img', 'aria-label': `Hourly temperature for the last ${dates.length} days, ${lo} to ${hi} degrees`});
+  dates.forEach((d, i) => el(svg, 'text', {x: 0, y: i * ch + ch / 2 + 4}, dayDate(d).toLocaleDateString([], {weekday: 'short', day: 'numeric'})));
   for (const c of cells) {
     const r = dates.indexOf(c.date); if (r < 0) continue;
     const n = el(svg, 'rect', {x: L + c.hour * cw, y: r * ch, width: cw - 2, height: ch - 2, rx: 3, fill: heat((c.temp_f - lo) / (hi - lo || 1)), class: 'cell'});
